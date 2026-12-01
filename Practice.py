@@ -61,15 +61,33 @@
 # - experience: optional integer query parameter, minimum 0.
 # - Return all four values as JSON.
 
+# from fastapi import FastAPI,Path,Query
+
+# app=FastAPI()
+
+# @app.get('/employees/{employee_id}')
+# def get_details(employee_id:int=Path(gt=0),department:str|None=Query(default=None,max_length=20),salary:float|None=Query(default=None,ge=1000,le=100000),experience:int|None=Query(default=None,ge=0)):
+#     return{
+#         'Employee ID':employee_id,
+#         'Department':department,
+#         'Salary':salary,
+#         'Experience':experience
+#     }
+
+
+
+
 from fastapi import FastAPI,Path,Query
 
 app=FastAPI()
 
-@app.get('/employees/{employee_id}')
-def get_details(employee_id:int=Path(gt=0),department:str|None=Query(default=None,max_length=20),salary:float|None=Query(default=None,ge=1000,le=100000),experience:int|None=Query(default=None,ge=0)):
-    return{
-        'Employee ID':employee_id,
-        'Department':department,
-        'Salary':salary,
-        'Experience':experience
+@app.get('/orders/{order_id}')
+def order_track(order_id:int=Path(gt=0),status:str|None=Query(default=None,max_length=15),amount:float|None=Query(default=None,min=100,max=50000),quantity:int|None=Query(default=None,min=1,max=50)):
+    return {
+        'Order Message':'Order Found',
+        'Order ID':order_id,
+        'Status':status,
+        'Amount':amount,
+        'Quantity':quantity
     }
+
