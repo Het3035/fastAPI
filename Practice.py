@@ -77,17 +77,86 @@
 
 
 
-from fastapi import FastAPI,Path,Query
+# from fastapi import FastAPI,Path,Query
+
+# app=FastAPI()
+
+# @app.get('/orders/{order_id}')
+# def order_track(order_id:int=Path(gt=0),status:str|None=Query(default=None,max_length=15),amount:float|None=Query(default=None,min=100,max=50000),quantity:int|None=Query(default=None,min=1,max=50)):
+#     return {
+#         'Order Message':'Order Found',
+#         'Order ID':order_id,
+#         'Status':status,
+#         'Amount':amount,
+#         'Quantity':quantity
+#     }
+
+
+# Student Management API
+
+# Requirements
+
+# Add students.
+# Get all students.
+# Get a student by ID.
+# Update student details.
+# Delete a student.
+# Use Pydantic validation.
+
+from fastapi import FastAPI
+from pydantic import BaseModel
 
 app=FastAPI()
 
-@app.get('/orders/{order_id}')
-def order_track(order_id:int=Path(gt=0),status:str|None=Query(default=None,max_length=15),amount:float|None=Query(default=None,min=100,max=50000),quantity:int|None=Query(default=None,min=1,max=50)):
-    return {
-        'Order Message':'Order Found',
-        'Order ID':order_id,
-        'Status':status,
-        'Amount':amount,
-        'Quantity':quantity
+students=[]
+class Student(BaseModel):
+    id:int
+    name:str
+    division:str
+
+@app.post('/students')
+def create_student(student:Student):
+    students.append(student)
+    return{
+    'message':'Student Created Successfully',
+    'data':student
+}
+
+@app.get('/students')
+def get_students():
+    return students
+
+@app.get('/students/{student_id}')
+def get_student(student_id:int):
+    for student in students:
+        if student.id==student_id:
+            return student
+    return{
+        'error':'Error to Find Student'
     }
 
+@app.put('/students/{student_id}')
+def update_student(student_id:int,updateStudent:Student):
+    for index,student in students:
+        if student.id==student_id:
+            students[index]=updateStudent
+            return{
+                'message':'Student Updated Succuessfully',
+                'data':updateStudent
+            }
+    return{
+        'error':'Error to Update Student'
+    }
+
+@app.delete('/students/{student_id}')
+def delete_student(student_id:int):
+    for index,student in students:
+        if student.id==student_id:
+            students.pop(index)
+            return{
+                'message':'Student Deleted Successfully'
+                
+            }
+    return{
+        'error':'Error to Delete Student'
+    }
