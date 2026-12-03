@@ -282,7 +282,10 @@ sorting, and pagination.
 /employees?department=IT&salary=25000
 ```
 
-Here: - `department=IT` - `salary=25000`
+Here:
+
+- `department=IT`
+- `salary=25000`
 
 ### FastAPI example
 
@@ -383,8 +386,11 @@ class Student(BaseModel):
     city: str
 ```
 
-The model expects: - `name` as a string. - `age` as an integer. - `city`
-as a string.
+The model expects:
+
+- `name` as a string.
+- `age` as an integer.
+- `city` as a string.
 
 ## 7.2 Using a Pydantic model in POST
 
@@ -680,9 +686,12 @@ def create_employee(employee: Employee):
     }
 ```
 
-Explanation: 1. FastAPI receives employee data. 2. Pydantic validates
-the request. 3. `model_dump()` converts the model into a dictionary. 4.
-`append()` stores the dictionary in the list.
+Explanation:
+
+1. FastAPI receives employee data.
+2. Pydantic validates the request.
+3. `model_dump()` converts the model into a dictionary.
+4. `append()` stores the dictionary in the list.
 
 ## 12.2 Read all -- GET
 
@@ -710,7 +719,7 @@ This searches for an employee using the employee ID.
 
 **Note:** This simple error dictionary is suitable for understanding the
 search logic, but it does not set an HTTP 404 status code. Proper error
-handling will be covered in a later topic.
+handling with `HTTPException` is covered in Section 15.
 
 ## 12.4 Update -- PUT
 
@@ -739,10 +748,13 @@ def update_employee(employee_id: int, update_employee: EmployeeUpdate):
     return {"error": "Employee not found"}
 ```
 
-Explanation: 1. Receive the employee ID from the URL. 2. Receive the new
-salary and department in the request body. 3. Search the list for the
-employee. 4. Update only the supplied fields. 5. Return the updated
-employee.
+Explanation:
+
+1. Receive the employee ID from the URL.
+2. Receive the new salary and department in the request body.
+3. Search the list for the employee.
+4. Update only the supplied fields.
+5. Return the updated employee.
 
 ## 12.5 Delete -- DELETE
 
@@ -760,9 +772,12 @@ def delete_employee(employee_id: int):
     return {"error": "Employee not found"}
 ```
 
-Explanation: 1. Loop through the employees using `enumerate()`. 2.
-Compare the employee ID. 3. If it matches, remove the employee using
-`pop(index)`. 4. Return a success message.
+Explanation:
+
+1. Loop through the employees using `enumerate()`.
+2. Compare the employee ID.
+3. If it matches, remove the employee using `pop(index)`.
+4. Return a success message.
 
 ### Important limitation of list-based storage
 
@@ -987,7 +1002,166 @@ You do not need to manually set 422 for normal request validation.
 
 ------------------------------------------------------------------------
 
-# 15. Common Mistakes and Their Solutions
+# 15. Error Handling with `HTTPException`
+
+**Definition:** `HTTPException` is a FastAPI exception used to stop the
+request and return an HTTP error response with a status code and a
+message.
+
+Import:
+
+``` python
+from fastapi import FastAPI, HTTPException, status
+```
+
+### Why not return an error dictionary?
+
+Returning `{"error": "Employee not found"}` sends a normal **200 OK**
+response, so the client cannot tell that something went wrong. It also
+breaks endpoints that use `response_model`. Raising `HTTPException` sends
+the correct status code and skips the normal return value.
+
+## 15.1 Raising a 404 error
+
+``` python
+@app.get("/employees/{employee_id}")
+def get_employee(employee_id: int):
+    for employee in Employees:
+        if employee["employee_id"] == employee_id:
+            return employee
+
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Employee not found"
+    )
+```
+
+Response for an ID that does not exist (status `404 Not Found`):
+
+``` json
+{
+  "detail": "Employee not found"
+}
+```
+
+### Explanation
+
+-   `status_code`: The HTTP status code sent to the client.
+-   `detail`: The message sent in the `detail` field of the JSON body.
+-   `raise` stops the function immediately, so nothing after it runs.
+-   Place the `raise` **after** the loop, so every employee is checked
+    first (see Mistake 7).
+
+## 15.2 Status codes in a complete CRUD API
+
+``` python
+@app.post("/employees", status_code=status.HTTP_201_CREATED)
+def create_employee(employee: Employee):
+    for existing in Employees:
+        if existing["employee_id"] == employee.employee_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Employee ID already exists"
+            )
+
+    Employees.append(employee.model_dump())
+    return {"message": "Employee created successfully", "employee": employee}
+
+
+@app.delete(
+    "/employees/{employee_id}",
+    status_code=status.HTTP_204_NO_CONTENT
+)
+def delete_employee(employee_id: int):
+    for index, employee in enumerate(Employees):
+        if employee["employee_id"] == employee_id:
+            Employees.pop(index)
+            return None
+
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Employee not found"
+    )
+```
+
+| Operation              | Success                | Failure                           |
+|------------------------|------------------------|-----------------------------------|
+| POST (create)          | 201 Created            | 409 Conflict (duplicate ID)       |
+| GET (read one)         | 200 OK                 | 404 Not Found                     |
+| PUT (update)           | 200 OK                 | 404 Not Found                     |
+| DELETE                 | 204 No Content         | 404 Not Found                     |
+| Any (invalid body)     | -                      | 422 (automatic, from Pydantic)    |
+
+**Note:** A `204` response has no body. If the delete endpoint returns
+`None` without a `404` check, deleting an ID that does not exist still
+returns `204`, which wrongly looks like a success.
+
+## 15.3 Custom exceptions and `exception_handler`
+
+**Definition:** An exception handler lets you control the response sent
+when a specific exception is raised anywhere in the application. It is
+useful for returning one consistent error format.
+
+``` python
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+app = FastAPI()
+
+
+class UserNotFoundException(Exception):
+    def __init__(self, name: str):
+        self.name = name
+
+
+@app.exception_handler(UserNotFoundException)
+def user_not_found_handler(request: Request, exc: UserNotFoundException):
+    return JSONResponse(
+        status_code=404,
+        content={
+            "status": "error",
+            "message": f"user {exc.name} not found"
+        }
+    )
+
+
+@app.get("/user/{name}")
+def get_user(name: str):
+    if name != "Het":
+        raise UserNotFoundException(name)
+    return {"name": name}
+```
+
+Request `GET /user/Rahul` returns status `404` with:
+
+``` json
+{
+  "status": "error",
+  "message": "user Rahul not found"
+}
+```
+
+### Explanation
+
+1.  `UserNotFoundException` is a custom Python exception that stores the
+    name that was not found.
+2.  `@app.exception_handler(...)` registers a function that runs whenever
+    that exception is raised.
+3.  The handler receives the `Request` and the exception (`exc`) and
+    returns a `JSONResponse` with the status code and body you choose.
+4.  The endpoint only has to `raise UserNotFoundException(name)`.
+
+### `HTTPException` vs custom exception handler
+
+| `HTTPException`                         | Custom exception handler                       |
+|-----------------------------------------|------------------------------------------------|
+| Quick, defined where the error happens  | Defined once, reused across many endpoints     |
+| Body is always `{"detail": ...}`        | You decide the whole response body             |
+| Best for simple errors                   | Best for a consistent error format             |
+
+------------------------------------------------------------------------
+
+# 16. Common Mistakes and Their Solutions
 
 ## Mistake 1: Using attribute access on a dictionary
 
@@ -1087,11 +1261,69 @@ but returns:
 the response does not match the required employee fields. FastAPI can
 raise a response validation error.
 
-Proper HTTP error handling is a separate topic to learn next.
+Use `HTTPException` instead (see Section 15).
+
+## Mistake 7: Putting `raise HTTPException` inside the loop
+
+Incorrect:
+
+``` python
+for employee in Employees:
+    if employee["employee_id"] == employee_id:
+        return employee
+    raise HTTPException(status_code=404, detail="Employee not found")
+```
+
+The `raise` runs on the **first** employee that does not match, so only
+the first item in the list can ever be found. Looking up employee `102`
+returns `404` even though it exists.
+
+Correct: raise after the loop has checked every item.
+
+``` python
+for employee in Employees:
+    if employee["employee_id"] == employee_id:
+        return employee
+
+raise HTTPException(status_code=404, detail="Employee not found")
+```
+
+## Mistake 8: DELETE returns 204 even when nothing was deleted
+
+If the delete loop finds no match and the function ends, FastAPI returns
+the `204` set in the decorator. Always finish with a
+`raise HTTPException(status_code=404, ...)`.
+
+## Mistake 9: Path variable name does not match the function parameter
+
+Incorrect:
+
+``` python
+@app.get("/users/{users_id}")
+def get_user(user_id: int):
+    ...
+```
+
+The names `users_id` and `user_id` differ, so FastAPI treats `user_id` as
+a required **query** parameter. A request to `/users/5` fails with a
+`422` error (`Field required`). Use the same name in both places.
+
+## Mistake 10: Several `app = FastAPI()` in one file
+
+``` python
+app = FastAPI()
+# ... routes ...
+
+app = FastAPI()   # replaces the first app
+```
+
+`uvicorn file:app` serves only the **last** `app`. Routes registered on
+an earlier `app` object are lost. Use one `app` per file, or separate
+files for separate practice examples.
 
 ------------------------------------------------------------------------
 
-# 16. Topics Covered -- Quick Revision
+# 17. Topics Covered -- Quick Revision
 
     No. Topic                    What to remember
   ----- ------------------------ ---------------------------------------------
@@ -1113,27 +1345,28 @@ Proper HTTP error handling is a separate topic to learn next.
      16 enumerate()              Gets index and item during iteration
      17 Response model           Validates and filters API responses
      18 HTTP status codes        Describes the result of an HTTP request
+     19 HTTPException            Returns a real HTTP error such as 404
+     20 exception_handler        Custom response for a custom exception
+     21 Custom exception         Your own exception class for app errors
 
 ------------------------------------------------------------------------
 
-# 17. Recommended Next Topics
+# 18. Recommended Next Topics
 
 These are learning goals, not topics covered in these notes yet.
 
-1.  HTTP status codes in practical CRUD endpoints.
-2.  Error handling with `HTTPException`.
-3.  Organising APIs using `APIRouter`.
-4.  Dependency Injection using `Depends`.
-5.  Middleware.
-6.  Database integration with SQLite and PostgreSQL.
-7.  SQLAlchemy and ORM concepts.
-8.  Authentication and JWT.
-9.  Password hashing.
-10. Async and await.
-11. File uploads.
-12. CORS.
-13. Environment variables and configuration.
-14. Deployment.
+1.  Organising APIs using `APIRouter`.
+2.  Dependency Injection using `Depends`.
+3.  Middleware.
+4.  Database integration with SQLite and PostgreSQL.
+5.  SQLAlchemy and ORM concepts.
+6.  Authentication and JWT.
+7.  Password hashing.
+8.  Async and await.
+9.  File uploads.
+10. CORS.
+11. Environment variables and configuration.
+12. Deployment.
 
 ------------------------------------------------------------------------
 
@@ -1142,7 +1375,7 @@ These are learning goals, not topics covered in these notes yet.
 These notes cover the FastAPI topics practised so far. The employee
 examples use simple in-memory data to make the fundamentals easier to
 understand. As you progress, you will replace this temporary storage
-with a real database and learn proper error handling, authentication,
+with a real database and learn authentication, databases,
 and deployment.
 
 **Keep practising each concept by writing the code yourself rather than
