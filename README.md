@@ -15,7 +15,10 @@ practice exercises as I move through different FastAPI concepts.
 -   Data validation with Pydantic `Field` and `EmailStr`
 -   CRUD operations using Python lists and dictionaries
 -   Response models with `response_model`
--   HTTP status codes and basic error handling
+-   HTTP status codes in CRUD endpoints (`201`, `204`, `404`, `409`, `422`)
+-   Error handling with `HTTPException`
+-   Custom exceptions and `@app.exception_handler`
+-   Dependency Injection with `Depends` and `Header`
 
 ## Repository Structure
 
@@ -33,8 +36,14 @@ practice exercises as I move through different FastAPI concepts.
   `Chapter3.py`                       Response models and filtering
                                       sensitive fields from API responses
 
-  `Chapter4.py`                       HTTP status codes and introductory
-                                      error-handling examples
+  `Chapter4.py`                       HTTP status codes, `HTTPException`,
+                                      custom exception handlers, and an
+                                      Employee CRUD practice with status
+                                      codes
+
+  `Chapter5.py`                       Dependency Injection with `Depends`,
+                                      reusable dependencies, and a
+                                      header-based token check
 
   `Post.py`                           Practice examples for handling POST
                                       requests and request data
@@ -46,6 +55,10 @@ practice exercises as I move through different FastAPI concepts.
   `Practice.py`                       Ongoing FastAPI practice, including
                                       employee models, validation, and
                                       CRUD exercises
+
+  `FastAPI_Learning_Notes.md`         Detailed study notes covering all
+                                      topics above, with examples and
+                                      common mistakes
   -----------------------------------------------------------------------
 
 > The files are independent practice examples. Run one file at a time,
@@ -157,16 +170,57 @@ def get_employee(employee_id: int):
     ...
 ```
 
+### Error handling with `HTTPException`
+
+Raise `HTTPException` after the search loop so that every item is checked
+first:
+
+``` python
+from fastapi import HTTPException, status
+
+@app.get("/employees/{employee_id}")
+def get_employee(employee_id: int):
+    for employee in Employees:
+        if employee["employee_id"] == employee_id:
+            return employee
+
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Employee not found"
+    )
+```
+
+### Dependency Injection
+
+A dependency is a function that FastAPI runs before the endpoint. It can
+be shared by many endpoints and can block a request by raising an error:
+
+``` python
+from fastapi import Depends, Header, HTTPException
+
+def verify_token(token: str | None = Header(default=None)):
+    if token != "mysecrettoken":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return {"Message": "Authorized User"}
+
+@app.get("/secure-data")
+def secure_data(user=Depends(verify_token)):
+    return {"message": "Secure data accessed", "user": user}
+```
+
 ## Current Learning Status
 
 I am actively learning FastAPI and updating this repository as I
 practise new concepts. Topics, examples, and code may change as my
 understanding improves.
 
-**Next learning goals:** - Practise status codes and exception
-handling - Organise endpoints using `APIRouter` - Learn dependency
-injection - Connect FastAPI to a database - Learn authentication and
-authorization - Build and deploy a complete API project
+**Next learning goals:**
+
+-   Organise endpoints using `APIRouter`
+-   Practise dependency injection with databases and authentication
+-   Connect FastAPI to a database
+-   Learn authentication and authorization
+-   Build and deploy a complete API project
 
 ## Notes
 
@@ -176,6 +230,11 @@ authorization - Build and deploy a complete API project
     intended to be used as a production-ready API.
 -   Some files contain separate examples or commented practice code.
     Check the selected file before running it.
+-   `Chapter4.py` defines `app = FastAPI()` several times as separate
+    practice sections. Uvicorn serves only the last `app` in the file, so
+    comment out the other sections when testing a specific example.
+-   Detailed explanations are in
+    [FastAPI_Learning_Notes.md](FastAPI_Learning_Notes.md).
 
 ## Author
 
